@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Prompts Pédagogique</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; color: #1c1e21; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { background-color: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); width: 100%; max-width: 800px; text-align: center; margin-top: 20px; }
+        h1 { color: #333; margin-bottom: 20px; }
+        #prompt-display { background-color: #f9f9f9; border: 1px solid #ddd; border-radius: 8px; padding: 20px; min-height: 150px; font-size: 1.1em; line-height: 1.6; text-align: left; margin-bottom: 20px; white-space: pre-wrap; }
+        .controls, .actions { margin-bottom: 20px; }
+        .btn { background-color: #007bff; color: white; border: none; padding: 12px 24px; border-radius: 6px; font-size: 1em; cursor: pointer; transition: background-color 0.2s; margin: 5px; }
+        .btn:hover { background-color: #0056b3; }
+        .btn-verify { background-color: #28a745; }
+        .btn-verify:hover { background-color: #218838; }
+        .btn-verify:disabled { background-color: #aaa; cursor: not-allowed; }
+        .btn-reset { background-color: #6c757d; }
+        .btn-reset:hover { background-color: #5a6268; }
+        .palette { display: flex; justify-content: center; gap: 10px; margin-top: 15px; }
+        .color-box { width: 40px; height: 40px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.2s, border-color 0.2s; display: flex; justify-content: center; align-items: center; font-size: 1.2em; font-weight: bold; color: #333; user-select: none; }
+        .color-box:hover { transform: scale(1.1); border-color: #333; }
+        .highlight-1 { background-color: #fff8b8; } .highlight-2 { background-color: #d8fada; } .highlight-3 { background-color: #d1eaff; } .highlight-4 { background-color: #ffd8d8; } .highlight-5 { background-color: #e8dfff; }
+        p.instructions { color: #606770; font-size: 0.9em; }
+        #results-container { text-align: left; margin-top: 30px; border-top: 1px solid #ddd; padding-top: 20px; }
+        #results-container h2 { text-align: center; margin-bottom: 15px; }
+        #results-summary ul { list-style-type: none; padding: 0; }
+        #results-summary li { font-size: 1.1em; margin-bottom: 8px; padding: 8px; border-radius: 5px; }
+        .status-correct { background-color: #d4edda; color: #155724; }
+        .status-partial { background-color: #fff3cd; color: #856404; }
+        .status-missing { background-color: #f8d7da; color: #721c24; }
+        #solution-display { margin-top: 20px; background: #f9f9f9; padding: 20px; border-radius: 8px; border: 2px solid #28a745; line-height: 1.6; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Générateur de Prompts Pédagogique</h1>
+        <p class="instructions">Sélectionnez une partie du texte, puis cliquez sur une couleur (C, R, A, F, T) pour la surligner. Quand vous avez fini, cliquez sur "Vérifier".</p>
+        
+        <div id="prompt-display"></div>
+
+        <div class="controls">
+            <div class="palette">
+                <div class="color-box" style="background-color: #fff8b8;" data-color="highlight-1" title="Contexte">C</div>
+                <div class="color-box" style="background-color: #d8fada;" data-color="highlight-2" title="Rôle">R</div>
+                <div class="color-box" style="background-color: #d1eaff;" data-color="highlight-3" title="Action">A</div>
+                <div class="color-box" style="background-color: #ffd8d8;" data-color="highlight-4" title="Format">F</div>
+                <div class="color-box" style="background-color: #e8dfff;" data-color="highlight-5" title="Ton">T</div>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button id="generate-btn" class="btn">Nouveau Prompt</button>
+            <button id="reset-btn" class="btn btn-reset">Effacer</button>
+            <button id="verify-btn" class="btn btn-verify">Vérifier</button>
+        </div>
+        
+        <div id="results-container" style="display:none;">
+            <h2>Correction</h2>
+            <div id="results-summary"></div>
+            <h3>Solution correcte :</h3>
+            <div id="solution-display"></div>
+        </div>
+    </div>
+
+    <script>
+        const categoryMap = {
+            "highlight-1": "C - Contexte",
+            "highlight-2": "R - Rôle",
+            "highlight-3": "A - Action",
+            "highlight-4": "F - Format",
+            "highlight-5": "T - Ton"
+        };
+        
+        const prompts = [
+            // --- MAUVAIS PROMPTS (SANS SOLUTION) ---
+            { text: "Écris un truc.", solution: null }, { text: "histoire", solution: null }, { text: "parle moi de ça", solution: null }, { text: "Fais des maths.", solution: null }, { text: "Génère.", solution: null }, { text: "Comment ?", solution: null }, { text: "Une image.", solution: null }, { text: "Je veux des informations.", solution: null }, { text: "poésie", solution: null }, { text: "corrige", solution: null }, { text: "Développe.", solution: null }, { text: "C'est nul.", solution: null }, { text: "Article de blog", solution: null }, { text: "Tu peux m'aider ?", solution: null }, { text: "Traduction.", solution: null },
+
+            // --- PROMPTS ANNOTÉS SELON LA NOUVELLE LOGIQUE ---
+            {
+                text: "Écris un poème sur la mer.",
+                solution: { "highlight-3": ["Écris"], "highlight-4": ["un poème"], "highlight-1": ["sur la mer."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Donne-moi une recette de gâteau au chocolat.",
+                solution: { "highlight-3": ["Donne-moi"], "highlight-4": ["une recette"], "highlight-1": ["de gâteau au chocolat."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Explique la photosynthèse.",
+                solution: { "highlight-3": ["Explique"], "highlight-1": ["la photosynthèse."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Résume le livre 'L'Étranger' d'Albert Camus.",
+                solution: { "highlight-3": ["Résume"], "highlight-1": ["le livre 'L'Étranger' d'Albert Camus."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Compare les chats et les chiens.",
+                solution: { "highlight-3": ["Compare"], "highlight-1": ["les chats et les chiens."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Liste les planètes du système solaire.",
+                solution: { "highlight-3": ["Liste"], "highlight-1": ["les planètes du système solaire."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Crée un slogan pour une marque de chaussures.",
+                solution: { "highlight-3": ["Crée"], "highlight-4": ["un slogan"], "highlight-1": ["pour une marque de chaussures."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Traduis 'Bonjour, comment allez-vous ?' en anglais.",
+                solution: { "highlight-3": ["Traduis"], "highlight-1": ["'Bonjour, comment allez-vous ?'"], "highlight-4": ["en anglais."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Agis en tant que nutritionniste. Crée un plan de repas sur 3 jours pour un végétarien. Le format doit être un tableau.",
+                solution: { "highlight-2": ["Agis en tant que nutritionniste."], "highlight-3": ["Crée"], "highlight-4": ["un plan de repas", "un tableau."], "highlight-1": ["sur 3 jours pour un végétarien."], "highlight-5": [] }
+            },
+            {
+                text: "Tu es un guide touristique. Rédige un court paragraphe décrivant le Colisée. Adopte un ton passionné.",
+                solution: { "highlight-2": ["Tu es un guide touristique."], "highlight-3": ["Rédige"], "highlight-4": ["un court paragraphe"], "highlight-1": ["décrivant le Colisée."], "highlight-5": ["passionné."] }
+            },
+            {
+                text: "Rédige 5 titres accrocheurs pour une vidéo YouTube. Cible des débutants complets. Le ton doit être encourageant.",
+                solution: { "highlight-3": ["Rédige"], "highlight-4": ["5 titres accrocheurs"], "highlight-1": ["pour une vidéo YouTube.", "Cible des débutants complets."], "highlight-2": [], "highlight-5": ["encourageant."] }
+            },
+            {
+                text: "Explique le concept de l'inflation comme si tu parlais à un adolescent de 15 ans. Utilise une analogie simple.",
+                solution: { "highlight-3": ["Explique"], "highlight-1": ["le concept de l'inflation", "à un adolescent de 15 ans."], "highlight-2": ["comme si tu parlais"], "highlight-5": ["Utilise une analogie simple."] }
+            },
+            {
+                text: "Crée une liste à puces des 5 avantages du télétravail. Ajoute une phrase d'explication pour chaque point.",
+                solution: { "highlight-3": ["Crée"], "highlight-4": ["une liste à puces", "5 avantages", "une phrase d'explication pour chaque point."], "highlight-1": ["du télétravail."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Tu es un recruteur. Rédige un e-mail de refus à un candidat. Le ton doit être respectueux et professionnel.",
+                solution: { "highlight-2": ["Tu es un recruteur."], "highlight-3": ["Rédige"], "highlight-4": ["un e-mail de refus"], "highlight-1": ["à un candidat."], "highlight-5": ["respectueux et professionnel."] }
+            },
+            {
+                text: "Compare les frameworks React et Vue.js sous forme de tableau. Les critères doivent être la courbe d'apprentissage et la performance.",
+                solution: { "highlight-3": ["Compare"], "highlight-1": ["les frameworks React et Vue.js", "Les critères doivent être la courbe d'apprentissage et la performance."], "highlight-4": ["sous forme de tableau."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Génère une description de produit de 100 mots pour une gourde. Mets en avant trois caractéristiques. Le ton doit être persuasif.",
+                solution: { "highlight-3": ["Génère", "Mets en avant"], "highlight-4": ["une description de produit de 100 mots", "trois caractéristiques"], "highlight-1": ["pour une gourde."], "highlight-5": ["persuasif."], "highlight-2": [] }
+            },
+            {
+                text: "Tu es un professeur d'histoire. Résume les causes de la Révolution française en une liste de 4 points.",
+                solution: { "highlight-2": ["Tu es un professeur d'histoire."], "highlight-3": ["Résume"], "highlight-1": ["les causes de la Révolution française"], "highlight-4": ["en une liste de 4 points."], "highlight-5": [] }
+            },
+            {
+                text: "Liste 10 idées de sujets d'articles de blog pour une entreprise qui vend des plantes. Cible des personnes qui n'ont pas la main verte.",
+                solution: { "highlight-3": ["Liste"], "highlight-4": ["10 idées de sujets d'articles de blog"], "highlight-1": ["pour une entreprise qui vend des plantes.", "Cible des personnes qui n'ont pas la main verte."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Propose un itinéraire de 7 jours en Corse pour un couple qui aime la randonnée. Présente la réponse jour par jour.",
+                solution: { "highlight-3": ["Propose", "Présente"], "highlight-4": ["un itinéraire de 7 jours", "la réponse jour par jour."], "highlight-1": ["en Corse pour un couple qui aime la randonnée."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Rédige une publication pour Instagram pour annoncer une promotion. Inclus 3 hashtags pertinents. Le ton doit être joyeux et urgent.",
+                solution: { "highlight-3": ["Rédige", "Inclus"], "highlight-4": ["une publication pour Instagram", "3 hashtags pertinents"], "highlight-1": ["pour annoncer une promotion."], "highlight-5": ["joyeux et urgent."], "highlight-2": [] }
+            },
+            {
+                text: "Explique le cycle de l'eau en 4 étapes simples et numérotées. Chaque étape doit être décrite en une seule phrase.",
+                solution: { "highlight-3": ["Explique"], "highlight-1": ["le cycle de l'eau"], "highlight-4": ["en 4 étapes simples et numérotées.", "Chaque étape doit être décrite en une seule phrase."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Tu es un assistant personnel. Rédige un e-mail court pour proposer trois créneaux horaires pour une réunion.",
+                solution: { "highlight-2": ["Tu es un assistant personnel."], "highlight-3": ["Rédige"], "highlight-4": ["un e-mail court"], "highlight-1": ["pour proposer trois créneaux horaires pour une réunion."], "highlight-5": [] }
+            },
+            {
+                text: "Crée un dialogue court entre deux amis. Le sujet est l'ananas sur la pizza. Le ton doit être humoristique.",
+                solution: { "highlight-3": ["Crée"], "highlight-4": ["un dialogue court"], "highlight-1": ["entre deux amis.", "Le sujet est l'ananas sur la pizza."], "highlight-5": ["humoristique."], "highlight-2": [] }
+            },
+            {
+                text: "Imagine un dialogue entre un vieux phare et un jeune bateau. Le phare est sage et le bateau est naïf.",
+                solution: { "highlight-3": ["Imagine"], "highlight-4": ["un dialogue"], "highlight-1": ["entre un vieux phare et un jeune bateau."], "highlight-5": ["Le phare est sage et le bateau est naïf."], "highlight-2": [] }
+            },
+            {
+                text: "Décris la couleur 'jaune' à une personne aveugle, sans utiliser de références visuelles. Concentre-toi sur les sensations.",
+                solution: { "highlight-3": ["Décris"], "highlight-1": ["la couleur 'jaune'", "à une personne aveugle,"], "highlight-4": ["sans utiliser de références visuelles.", "Concentre-toi sur les sensations."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Invente une créature qui vit dans les nuages. Décris son apparence et son comportement en un paragraphe.",
+                solution: { "highlight-3": ["Invente", "Décris"], "highlight-1": ["une créature qui vit dans les nuages."], "highlight-4": ["son apparence et son comportement", "en un paragraphe."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Écris une histoire de moins de 100 mots qui commence par 'La dernière chose que le robot se rappelait...'.",
+                solution: { "highlight-3": ["Écris"], "highlight-4": ["une histoire de moins de 100 mots", "qui commence par 'La dernière chose que le robot se rappelait...'."], "highlight-1": [], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Rédige le menu d'un restaurant pour créatures mythologiques. Invente 3 entrées et 3 plats principaux.",
+                solution: { "highlight-3": ["Rédige", "Invente"], "highlight-4": ["le menu", "3 entrées et 3 plats principaux."], "highlight-1": ["d'un restaurant pour créatures mythologiques."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Invente un nouveau sport qui se joue en apesanteur. Décris brièvement les règles principales.",
+                solution: { "highlight-3": ["Invente", "Décris"], "highlight-1": ["un nouveau sport qui se joue en apesanteur."], "highlight-4": ["brièvement les règles principales."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Écris les paroles d'une chanson du point de vue d'une vieille paire de chaussures.",
+                solution: { "highlight-3": ["Écris"], "highlight-4": ["les paroles d'une chanson"], "highlight-2": ["du point de vue d'une vieille paire de chaussures."], "highlight-1": [], "highlight-5": [] }
+            },
+            {
+                text: "Rédige une critique de film pour un film qui n'a jamais existé. Invente le titre, le réalisateur et le synopsis.",
+                solution: { "highlight-3": ["Rédige", "Invente"], "highlight-4": ["une critique de film", "le titre, le réalisateur et le synopsis."], "highlight-1": ["pour un film qui n'a jamais existé."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Tu es une IA qui rêve. Décris l'un de tes rêves en utilisant un langage poétique.",
+                solution: { "highlight-2": ["Tu es une IA qui rêve."], "highlight-3": ["Décris"], "highlight-1": ["l'un de tes rêves"], "highlight-5": ["poétique."], "highlight-4": ["en utilisant un langage"] }
+            },
+            {
+                text: "Écris une recette de cuisine pour une émotion (par exemple la 'Tarte à la Joie'). Liste les ingrédients et les étapes.",
+                solution: { "highlight-3": ["Écris", "Liste"], "highlight-4": ["une recette de cuisine", "les ingrédients et les étapes."], "highlight-1": ["pour une émotion (par exemple la 'Tarte à la Joie')."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Imagine une conversation entre Albert Einstein et Isaac Newton sur l'intelligence artificielle.",
+                solution: { "highlight-3": ["Imagine"], "highlight-4": ["une conversation"], "highlight-1": ["entre Albert Einstein et Isaac Newton", "sur l'intelligence artificielle."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Crée le discours d'un roi des fourmis pour motiver ses troupes avant l'hiver.",
+                solution: { "highlight-3": ["Crée"], "highlight-4": ["le discours"], "highlight-2": ["d'un roi des fourmis"], "highlight-1": ["pour motiver ses troupes avant l'hiver."], "highlight-5": [] }
+            },
+            {
+                text: "Écris une fonction en Python qui prend une liste de nombres et retourne la somme des nombres pairs.",
+                solution: { "highlight-3": ["Écris", "prend", "retourne"], "highlight-4": ["une fonction en Python"], "highlight-1": ["une liste de nombres", "la somme des nombres pairs."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Donne-moi une expression régulière (regex) qui valide une adresse e-mail simple.",
+                solution: { "highlight-3": ["Donne-moi"], "highlight-4": ["une expression régulière (regex)"], "highlight-1": ["qui valide une adresse e-mail simple."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Explique la différence entre 'let', 'const' et 'var' en JavaScript. Utilise des exemples de code.",
+                solution: { "highlight-3": ["Explique"], "highlight-1": ["la différence entre 'let', 'const' et 'var' en JavaScript."], "highlight-4": ["Utilise des exemples de code."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Rédige une requête SQL pour sélectionner tous les utilisateurs de la table 'Clients' dont la ville est 'Paris'.",
+                solution: { "highlight-3": ["Rédige"], "highlight-4": ["une requête SQL"], "highlight-1": ["pour sélectionner tous les utilisateurs de la table 'Clients' dont la ville est 'Paris'."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Comment puis-je centrer une div en CSS Flexbox ? Fournis le code CSS nécessaire.",
+                solution: { "highlight-3": ["Comment puis-je centrer", "Fournis"], "highlight-1": ["une div en CSS Flexbox ?"], "highlight-4": ["le code CSS nécessaire."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Débugge le code Python suivant : `def reverse(s): s.reverse()`.",
+                solution: { "highlight-3": ["Débugge"], "highlight-1": ["le code Python suivant : `def reverse(s): s.reverse()`."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Explique le concept d'API en utilisant l'analogie d'un serveur dans un restaurant.",
+                solution: { "highlight-3": ["Explique"], "highlight-1": ["le concept d'API"], "highlight-5": ["en utilisant l'analogie d'un serveur dans un restaurant."], "highlight-2": [], "highlight-4": [] }
+            },
+            {
+                text: "Liste les commandes Git de base pour cloner un dépôt, créer une branche et faire un commit.",
+                solution: { "highlight-3": ["Liste"], "highlight-1": ["les commandes Git de base"], "highlight-4": ["pour cloner un dépôt, créer une branche et faire un commit."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Optimise le titre SEO suivant pour le mot-clé 'recette facile' : 'Ma recette de crêpes'.",
+                solution: { "highlight-3": ["Optimise"], "highlight-1": ["le titre SEO suivant pour le mot-clé 'recette facile' : 'Ma recette de crêpes'."], "highlight-2": [], "highlight-4": [], "highlight-5": [] }
+            },
+            {
+                text: "Quelle est la complexité temporelle de l'algorithme de tri à bulles ? Explique pourquoi en une phrase.",
+                solution: { "highlight-3": ["Quelle est", "Explique"], "highlight-1": ["la complexité temporelle de l'algorithme de tri à bulles ?"], "highlight-4": ["en une phrase."], "highlight-2": [], "highlight-5": ["pourquoi"] }
+            },
+            {
+                text: "Rédige une formule Excel qui calcule la moyenne des valeurs de A1 à A50 si la valeur est supérieure à 10.",
+                solution: { "highlight-3": ["Rédige"], "highlight-4": ["une formule Excel"], "highlight-1": ["qui calcule la moyenne des valeurs de A1 à A50 si la valeur est supérieure à 10."], "highlight-2": [], "highlight-5": [] }
+            },
+            {
+                text: "Crée une structure de base pour un document HTML5, incluant les balises essentielles.",
+                solution: { "highlight-3": ["Crée"], "highlight-4": ["une structure de base pour un document HTML5, incluant les balises essentielles."], "highlight-1": [], "highlight-2": [], "highlight-5": [] }
+            }
+        ];
+
+        const promptDisplay = document.getElementById('prompt-display');
+        const generateBtn = document.getElementById('generate-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const verifyBtn = document.getElementById('verify-btn');
+        const colorPalette = document.querySelector('.palette');
+        const resultsContainer = document.getElementById('results-container');
+        const resultsSummary = document.getElementById('results-summary');
+        const solutionDisplay = document.getElementById('solution-display');
+        let currentPrompt = null;
+        function generateNewPrompt() {
+            const solvablePrompts = prompts.filter(p => p.solution);
+            const randomIndex = Math.floor(Math.random() * solvablePrompts.length);
+            currentPrompt = solvablePrompts[randomIndex];
+            promptDisplay.textContent = currentPrompt.text;
+            resultsContainer.style.display = 'none';
+            verifyBtn.disabled = !currentPrompt.solution;
+        }
+        function highlightSelection(colorClass) {
+            const selection = window.getSelection();
+            if (!selection.isCollapsed) {
+                const range = selection.getRangeAt(0);
+                const span = document.createElement('span');
+                span.className = colorClass;
+                span.appendChild(range.extractContents());
+                range.insertNode(span);
+                selection.removeAllRanges();
+            }
+        }
+        function verifyHighlights() {
+            if (!currentPrompt || !currentPrompt.solution) return;
+            const solution = currentPrompt.solution;
+            let summaryHtml = '<ul>';
+            for (const colorClass in categoryMap) {
+                const categoryName = categoryMap[colorClass];
+                const solutionTexts = solution[colorClass] || [];
+                const userSpans = promptDisplay.querySelectorAll(`.${colorClass}`);
+                let userText = Array.from(userSpans).map(span => span.textContent.trim()).join(' ');
+                let statusClass = '';
+                let statusText = '';
+                const fullSolutionText = solutionTexts.join(' ');
+                if (solutionTexts.length === 0 && userText === '') {
+                    statusClass = 'status-correct';
+                    statusText = 'Bien identifié (aucun élément requis)';
+                } else if (solutionTexts.length > 0 && userText === '') {
+                    statusClass = 'status-missing';
+                    statusText = 'Manquant';
+                } else if (fullSolutionText.toLowerCase().includes(userText.toLowerCase()) && userText !== '') {
+                    statusClass = 'status-correct';
+                    statusText = 'Bien identifié !';
+                } else {
+                    statusClass = 'status-partial';
+                    statusText = 'Partiellement trouvé ou incorrect.';
+                }
+                summaryHtml += `<li class="${statusClass}"><strong>${categoryName}:</strong> ${statusText}</li>`;
+            }
+            summaryHtml += '</ul>';
+            resultsSummary.innerHTML = summaryHtml;
+            let solutionHtml = currentPrompt.text;
+            for (const colorClass in solution) {
+                (solution[colorClass] || []).forEach(textToWrap => {
+                    if (textToWrap) {
+                       solutionHtml = solutionHtml.replace(new RegExp(textToWrap.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), `<span class="${colorClass}">${textToWrap}</span>`);
+                    }
+                });
+            }
+            solutionDisplay.innerHTML = solutionHtml;
+            resultsContainer.style.display = 'block';
+        }
+        generateBtn.addEventListener('click', generateNewPrompt);
+        resetBtn.addEventListener('click', () => {
+            if (currentPrompt) {
+                promptDisplay.textContent = currentPrompt.text;
+                resultsContainer.style.display = 'none';
+            }
+        });
+        verifyBtn.addEventListener('click', verifyHighlights);
+        colorPalette.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            if (event.target.classList.contains('color-box')) {
+                highlightSelection(event.target.dataset.color);
+            }
+        });
+        generateNewPrompt();
+    </script>
+</body>
+</html>
